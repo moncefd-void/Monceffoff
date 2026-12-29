@@ -1,0 +1,5 @@
+__pycache__/
+*.pyc
+angel-code/*.mp4
+angel-code/*.wav
+angel-code/preview-*.png
