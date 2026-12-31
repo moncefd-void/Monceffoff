@@ -56,7 +56,9 @@
   .controls button:hover{background:rgba(120,15,45,.55)}
   .controls button:active{transform:scale(.96)}
   .controls button.active{background:linear-gradient(135deg,#e11d48,#9f1239);border-color:#fb7185;color:#fff;box-shadow:0 8px 28px rgba(225,29,72,.45)}
-  .hint{position:absolute;left:0;right:0;bottom:calc(74px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));text-align:center;z-index:3;font-family:"JetBrains Mono",monospace;font-size:11px;letter-spacing:.18em;color:rgba(255,205,214,.55);pointer-events:none}
+  .hint{position:absolute;left:0;right:0;bottom:calc(74px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));text-align:center;z-index:3;font-family:"JetBrains Mono",monospace;font-size:11px;letter-spacing:.18em;color:rgba(255,205,214,.55);pointer-events:none;transition:color .4s}
+  .hint.playing{color:#fda4af;text-shadow:0 0 18px rgba(225,29,72,.8);animation:lyricPulse 3.33s ease-in-out infinite}
+  @keyframes lyricPulse{0%,100%{opacity:.55}18%{opacity:1}55%{opacity:.7}}
 
   @media (max-width:760px){
     .for{top:calc(24px + env(safe-area-inset-top,0px))}
@@ -67,7 +69,7 @@
     .hint{display:none}
     .controls button{padding:8px 13px;font-size:13px}
   }
-  @media (prefers-reduced-motion:reduce){.caption{transition:none}}
+  @media (prefers-reduced-motion:reduce){.caption{transition:none}.hint.playing{animation:none}}
 </style>
 </head>
 <body>
@@ -84,14 +86,14 @@
     <p id="capSub">written with a thousand roses, just for you</p>
   </div>
 
-  <div class="hint">TAP THE ROSES ✦ THEY BLOOM FOR YOU</div>
+  <div class="hint" id="hint">TAP THE ROSES ✦ THEY BLOOM FOR YOU</div>
 
   <nav class="controls" aria-label="Scenes">
     <button type="button" data-scene="0" class="active">I Love You</button>
     <button type="button" data-scene="1">❤ Heart</button>
     <button type="button" data-scene="2">Aya</button>
     <button type="button" data-scene="3">🌹 Rose</button>
-    <button type="button" id="musicBtn" aria-pressed="false">♪ Music</button>
+    <button type="button" id="musicBtn" aria-pressed="false">♪ Angel</button>
     <button type="button" id="replayBtn">↺ Replay</button>
   </nav>
 </div>
@@ -242,39 +244,206 @@
     }
   });
 
-  /* ---------- original soft music (WebAudio, starts on tap) ---------- */
-  var audio=null,musicOn=false,musicTimer=null;
-  var musicBtn=document.getElementById("musicBtn");
-  function note(freq,t,dur,vol){
-    var o=audio.createOscillator(),g=audio.createGain();
-    o.type="sine";o.frequency.value=freq;
-    g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(vol,t+.06);
-    g.gain.exponentialRampToValueAtTime(.0001,t+dur);
-    o.connect(g).connect(audio.destination);o.start(t);o.stop(t+dur+.1);
-    var o2=audio.createOscillator(),g2=audio.createGain();
-    o2.type="triangle";o2.frequency.value=freq*2;
-    g2.gain.setValueAtTime(0,t);g2.gain.linearRampToValueAtTime(vol*.22,t+.04);
-    g2.gain.exponentialRampToValueAtTime(.0001,t+dur*.7);
-    o2.connect(g2).connect(audio.destination);o2.start(t);o2.stop(t+dur);
+  /* ---------- "Angel" — original dark trip-hop loop (WebAudio) ----------
+     Heavy slow beat, deep bass and a voice-like lead singing the
+     "love you, love you, love you" line. Tries to start on its own
+     when the page opens; browsers that block autoplay audio start it
+     on the first tap anywhere instead. */
+  var audio=null,master=null,delaySend=null,noiseBuf=null;
+  var musicOn=false,musicWanted=true,schedTimer=null,step=0,nextTime=0;
+  var musicBtn=document.getElementById("musicBtn"),hint=document.getElementById("hint");
+  var STEP=60/72/4; /* 72 BPM, 16th notes */
+  /* Dm — Bb — F — A, lead = [step in bar, freq, length in steps] */
+  var BARS=[
+    {bass:73.42, fifth:110.00, pad:[146.83,174.61,220.00,293.66],
+     lead:[[8,440.00,4],[12,349.23,4]]},
+    {bass:58.27, fifth:87.31,  pad:[116.54,146.83,174.61,233.08],
+     lead:[[0,293.66,7],[8,349.23,4],[12,440.00,4]]},
+    {bass:87.31, fifth:130.81, pad:[174.61,220.00,261.63,349.23],
+     lead:[[0,392.00,7],[8,349.23,4],[12,329.63,4]]},
+    {bass:55.00, fifth:82.41,  pad:[110.00,138.59,164.81,220.00],
+     lead:[[0,293.66,9],[10,277.18,2],[12,293.66,4]]}
+  ];
+
+  function ensureAudio(){
+    if(audio)return;
+    audio=new (window.AudioContext||window.webkitAudioContext)();
+    var comp=audio.createDynamicsCompressor();
+    comp.threshold.value=-16;comp.ratio.value=6;
+    comp.connect(audio.destination);
+    master=audio.createGain();master.gain.value=.85;master.connect(comp);
+    /* echo for the lead line */
+    var delay=audio.createDelay(1);delay.delayTime.value=STEP*2;
+    var fb=audio.createGain();fb.gain.value=.34;
+    var wet=audio.createGain();wet.gain.value=.22;
+    delaySend=audio.createGain();delaySend.gain.value=1;
+    delaySend.connect(delay);delay.connect(fb);fb.connect(delay);
+    delay.connect(wet);wet.connect(master);
+    noiseBuf=audio.createBuffer(1,audio.sampleRate,audio.sampleRate);
+    var d=noiseBuf.getChannelData(0);
+    for(var i=0;i<d.length;i++)d[i]=Math.random()*2-1;
   }
-  function playPhrase(){
-    if(!musicOn)return;
-    var t=audio.currentTime+.05;
-    /* gentle original arpeggio in A minor */
-    var seq=[220,261.63,329.63,440,392,329.63,261.63,196,220,261.63,329.63,523.25,440,392,329.63,261.63];
-    seq.forEach(function(f,i){note(f,t+i*.42,1.7,.11);});
-    [110,87.31,98,110].forEach(function(f,i){note(f,t+i*1.68,3.4,.07);});
-    musicTimer=setTimeout(playPhrase,seq.length*420+500);
+  function noise(t,dur,type,freq,vol){
+    var src=audio.createBufferSource();src.buffer=noiseBuf;
+    src.loop=true;src.playbackRate.value=.9+Math.random()*.2;
+    var f=audio.createBiquadFilter();f.type=type;f.frequency.value=freq;
+    var g=audio.createGain();
+    g.gain.setValueAtTime(vol,t);
+    g.gain.exponentialRampToValueAtTime(.0001,t+dur);
+    src.connect(f);f.connect(g);g.connect(master);
+    src.start(t);src.stop(t+dur+.05);
+  }
+  function kick(t){
+    var o=audio.createOscillator(),g=audio.createGain();
+    o.type="sine";
+    o.frequency.setValueAtTime(150,t);
+    o.frequency.exponentialRampToValueAtTime(44,t+.22);
+    g.gain.setValueAtTime(.85,t);
+    g.gain.exponentialRampToValueAtTime(.0001,t+.38);
+    o.connect(g);g.connect(master);o.start(t);o.stop(t+.42);
+  }
+  function snare(t){
+    noise(t,.2,"bandpass",1900,.34);
+    var o=audio.createOscillator(),g=audio.createGain();
+    o.type="triangle";o.frequency.value=196;
+    g.gain.setValueAtTime(.16,t);
+    g.gain.exponentialRampToValueAtTime(.0001,t+.11);
+    o.connect(g);g.connect(master);o.start(t);o.stop(t+.14);
+  }
+  function bassNote(freq,t,dur){
+    var f=audio.createBiquadFilter();f.type="lowpass";f.frequency.value=280;
+    var g=audio.createGain();
+    g.gain.setValueAtTime(0,t);
+    g.gain.linearRampToValueAtTime(.34,t+.015);
+    g.gain.setTargetAtTime(.2,t+.05,dur*.3);
+    g.gain.setTargetAtTime(0,t+dur-.06,.05);
+    var o=audio.createOscillator();o.type="sine";o.frequency.value=freq;
+    var o2=audio.createOscillator();o2.type="triangle";o2.frequency.value=freq;
+    var g2=audio.createGain();g2.gain.value=.35;
+    o.connect(f);o2.connect(g2);g2.connect(f);f.connect(g);g.connect(master);
+    o.start(t);o2.start(t);o.stop(t+dur+.15);o2.stop(t+dur+.15);
+  }
+  function pad(freqs,t,dur){
+    var f=audio.createBiquadFilter();f.type="lowpass";f.frequency.value=760;
+    f.connect(master);
+    freqs.forEach(function(freq){
+      [-5,5].forEach(function(cents){
+        var o=audio.createOscillator();o.type="triangle";
+        o.frequency.value=freq;o.detune.value=cents;
+        var g=audio.createGain();
+        g.gain.setValueAtTime(0,t);
+        g.gain.linearRampToValueAtTime(.038,t+1.1);
+        g.gain.setValueAtTime(.038,t+dur-.4);
+        g.gain.linearRampToValueAtTime(0,t+dur+.5);
+        o.connect(g);g.connect(f);o.start(t);o.stop(t+dur+.6);
+      });
+    });
+  }
+  function lead(freq,t,dur){
+    var g=audio.createGain();
+    g.gain.setValueAtTime(0,t);
+    g.gain.linearRampToValueAtTime(.13,t+.1);
+    g.gain.setTargetAtTime(0,t+dur-.12,.09);
+    g.connect(master);g.connect(delaySend);
+    var o=audio.createOscillator();o.type="sine";o.frequency.value=freq;
+    var o2=audio.createOscillator();o2.type="triangle";o2.frequency.value=freq*2;
+    var g2=audio.createGain();g2.gain.value=.22;
+    var vib=audio.createOscillator();vib.frequency.value=5.2;
+    var vibG=audio.createGain();
+    vibG.gain.setValueAtTime(0,t);
+    vibG.gain.linearRampToValueAtTime(freq*.007,t+.35);
+    vib.connect(vibG);vibG.connect(o.frequency);
+    o.connect(g);o2.connect(g2);g2.connect(g);
+    o.start(t);o2.start(t);vib.start(t);
+    o.stop(t+dur+.3);o2.stop(t+dur+.3);vib.stop(t+dur+.3);
+  }
+  function pluck(freq,t){
+    var o=audio.createOscillator();o.type="triangle";o.frequency.value=freq;
+    var g=audio.createGain();
+    g.gain.setValueAtTime(.028,t);
+    g.gain.exponentialRampToValueAtTime(.0001,t+.9);
+    o.connect(g);g.connect(master);g.connect(delaySend);
+    o.start(t);o.stop(t+1);
+  }
+
+  function scheduleStep(s,t){
+    var bar=Math.floor(s/16)%4,st=s%16,chord=BARS[bar];
+    if(st===0)pad(chord.pad,t,STEP*16);
+    if(st===0||st===7||st===10||(bar===3&&st===14))kick(t);
+    if(st===4||st===12)snare(t);
+    if(st%2===0)noise(t,st===14&&bar%2===1?.32:.07,"highpass",7200,st%4===2?.075:.04);
+    if(st===0)bassNote(chord.bass,t,STEP*7);
+    if(st===10)bassNote(chord.bass,t,STEP*2);
+    if(st===12)bassNote(chord.fifth,t,STEP*3.5);
+    if(bar===3&&st===15)bassNote(chord.bass*2,t,STEP);
+    chord.lead.forEach(function(n){
+      if(n[0]===st)lead(n[1],t,STEP*n[2]);
+    });
+    if((st===2||st===6||st===11||st===14)&&bar!==3)
+      pluck(chord.pad[(st+bar)%chord.pad.length]*2,t);
+  }
+  function scheduler(){
+    while(nextTime<audio.currentTime+.18){
+      scheduleStep(step,nextTime);
+      step=(step+1)%64;nextTime+=STEP;
+    }
+  }
+
+  function setMusicUI(state){
+    musicBtn.classList.toggle("active",state==="playing");
+    musicBtn.setAttribute("aria-pressed",state==="playing"?"true":"false");
+    if(state==="playing"){
+      musicBtn.textContent="♪ Angel ♪";
+      hint.textContent="♪ LOVE YOU · LOVE YOU · LOVE YOU ♪";
+      hint.classList.add("playing");
+    }else if(state==="pending"){
+      musicBtn.textContent="♪ Tap: Angel";
+      hint.textContent="TAP ANYWHERE ♪ ANGEL STARTS";
+      hint.classList.remove("playing");
+    }else{
+      musicBtn.textContent="♪ Angel";
+      hint.textContent="TAP THE ROSES ✦ THEY BLOOM FOR YOU";
+      hint.classList.remove("playing");
+    }
+  }
+  function startMusic(){
+    musicWanted=true;
+    ensureAudio();
+    function begin(){
+      if(!musicWanted||musicOn)return;
+      if(audio.state!=="running"){setMusicUI("pending");return;}
+      musicOn=true;step=0;nextTime=audio.currentTime+.06;
+      master.gain.cancelScheduledValues(audio.currentTime);
+      master.gain.setTargetAtTime(.85,audio.currentTime,.08);
+      schedTimer=setInterval(scheduler,40);scheduler();
+      setMusicUI("playing");
+    }
+    var p=audio.resume();
+    if(p&&p.then)p.then(begin).catch(function(){setMusicUI("pending");});
+    begin();
+    setTimeout(function(){
+      if(musicWanted&&!musicOn)setMusicUI("pending");
+    },400);
+  }
+  function stopMusic(){
+    musicWanted=false;musicOn=false;
+    clearInterval(schedTimer);
+    if(audio&&master)master.gain.setTargetAtTime(0,audio.currentTime,.05);
+    setMusicUI("off");
   }
   musicBtn.addEventListener("click",function(){
-    if(!audio)audio=new (window.AudioContext||window.webkitAudioContext)();
-    if(audio.state==="suspended")audio.resume();
-    musicOn=!musicOn;
-    musicBtn.classList.toggle("active",musicOn);
-    musicBtn.setAttribute("aria-pressed",musicOn?"true":"false");
-    musicBtn.textContent=musicOn?"♪ Playing":"♪ Music";
-    if(musicOn)playPhrase();else clearTimeout(musicTimer);
+    if(musicOn)stopMusic();else startMusic();
   });
+  /* if the browser blocked autoplay, the first tap/key anywhere starts it
+     (unless the user turned it off with the button) */
+  function firstGesture(e){
+    if(e.target===musicBtn)return;
+    if(musicWanted&&!musicOn)startMusic();
+  }
+  document.addEventListener("pointerdown",firstGesture);
+  document.addEventListener("keydown",firstGesture);
+  /* autoplay: start as soon as the site opens */
+  startMusic();
 
   /* ---------- render loop ---------- */
   function resize(){
