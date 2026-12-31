@@ -1,0 +1,333 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="dark" />
+<link rel="icon" href="data:," />
+<title>Aya</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Great+Vibes&family=JetBrains+Mono:wght@400;600&family=Playfair+Display:ital,wght@0,500;0,700;1,500&display=swap" rel="stylesheet">
+<style>
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    margin:0; overflow:hidden; background:#070203; color:#fff5f6;
+    font-family:"Playfair Display",Georgia,serif;
+    padding-bottom:max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px));
+  }
+  button{min-height:44px;min-width:44px;font:inherit;cursor:pointer}
+  #stage{position:fixed;inset:0;background:
+    radial-gradient(ellipse 90% 60% at 50% 38%,rgba(190,18,60,.34),transparent 62%),
+    radial-gradient(ellipse 60% 45% at 82% 88%,rgba(120,10,45,.28),transparent 65%),
+    radial-gradient(ellipse 55% 40% at 12% 82%,rgba(90,8,35,.25),transparent 65%),
+    linear-gradient(180deg,#12040a 0%,#070203 55%,#0d0207 100%);}
+  #roses{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:manipulation}
+
+  /* reel-style progress */
+  .progress{position:absolute;top:calc(14px + env(safe-area-inset-top,0px));left:16px;right:16px;display:flex;gap:6px;z-index:5}
+  .progress i{flex:1;height:3px;border-radius:99px;background:rgba(255,255,255,.22);overflow:hidden;display:block}
+  .progress i b{display:block;height:100%;width:0;background:linear-gradient(90deg,#fb7185,#e11d48);border-radius:99px}
+  .progress i.done b{width:100%}
+
+  .for{position:absolute;top:calc(30px + env(safe-area-inset-top,0px));left:0;right:0;text-align:center;z-index:4;pointer-events:none}
+  .for small{display:block;font-family:"JetBrains Mono",monospace;font-size:11px;letter-spacing:.42em;text-transform:uppercase;color:rgba(255,205,214,.75)}
+  .for span{font-family:"Great Vibes",cursive;font-size:clamp(44px,8vw,72px);line-height:1.05;color:#ffe4e9;text-shadow:0 0 34px rgba(225,29,72,.65)}
+
+
+  .caption{
+    position:absolute;left:0;right:0;bottom:118px;z-index:4;text-align:center;pointer-events:none;padding:0 20px;
+    transition:opacity .5s ease,transform .5s ease;
+  }
+  .caption.hide{opacity:0;transform:translateY(8px)}
+  .caption h1{margin:0;font-size:clamp(26px,5.4vw,44px);font-weight:700;letter-spacing:.14em;text-shadow:0 4px 30px rgba(0,0,0,.8)}
+  .caption p{margin:6px 0 0;font-style:italic;font-size:clamp(15px,2.6vw,19px);color:#fecdd3}
+
+  .controls{
+    position:absolute;left:0;right:0;bottom:calc(18px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
+    z-index:6;display:flex;flex-wrap:wrap;gap:8px;justify-content:center;padding:0 14px;
+  }
+  .controls button{
+    border:1px solid rgba(251,113,133,.4);background:rgba(20,4,10,.66);color:#ffe4e9;
+    border-radius:999px;padding:10px 18px;font-size:14px;letter-spacing:.06em;
+    backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);transition:background .25s,border-color .25s,transform .15s;
+  }
+  .controls button:hover{background:rgba(120,15,45,.55)}
+  .controls button:active{transform:scale(.96)}
+  .controls button.active{background:linear-gradient(135deg,#e11d48,#9f1239);border-color:#fb7185;color:#fff;box-shadow:0 8px 28px rgba(225,29,72,.45)}
+  .hint{position:absolute;left:0;right:0;bottom:calc(74px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));text-align:center;z-index:3;font-family:"JetBrains Mono",monospace;font-size:11px;letter-spacing:.18em;color:rgba(255,205,214,.55);pointer-events:none}
+
+  @media (max-width:760px){
+    .for{top:calc(24px + env(safe-area-inset-top,0px))}
+    .for span{font-size:42px}
+    .caption{bottom:calc(158px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
+    .caption h1{font-size:24px}
+    .caption p{font-size:14px}
+    .hint{display:none}
+    .controls button{padding:8px 13px;font-size:13px}
+  }
+  @media (prefers-reduced-motion:reduce){.caption{transition:none}}
+</style>
+</head>
+<body>
+<div id="stage">
+  <canvas id="roses" aria-label="Thousands of red roses forming I love you, a heart, the name Aya, and a rose"></canvas>
+
+  <div class="progress" aria-hidden="true"><i><b></b></i><i><b></b></i><i><b></b></i><i><b></b></i></div>
+
+  <div class="for"><small>for</small><span>Aya</span></div>
+
+
+  <div class="caption" id="caption">
+    <h1 id="capTitle">I LOVE YOU</h1>
+    <p id="capSub">written with a thousand roses, just for you</p>
+  </div>
+
+  <div class="hint">TAP THE ROSES ✦ THEY BLOOM FOR YOU</div>
+
+  <nav class="controls" aria-label="Scenes">
+    <button type="button" data-scene="0" class="active">I Love You</button>
+    <button type="button" data-scene="1">❤ Heart</button>
+    <button type="button" data-scene="2">Aya</button>
+    <button type="button" data-scene="3">🌹 Rose</button>
+    <button type="button" id="musicBtn" aria-pressed="false">♪ Music</button>
+    <button type="button" id="replayBtn">↺ Replay</button>
+  </nav>
+</div>
+
+<script>
+(function(){
+  "use strict";
+  var canvas=document.getElementById("roses"), ctx=canvas.getContext("2d");
+  var W=0,H=0,DPR=1;
+  var reduced=window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  /* ---------- rose sprites (pre-rendered, drawn thousands of times) ---------- */
+  function makeRose(petals,core,hi){
+    var s=64,c=document.createElement("canvas");c.width=c.height=s;
+    var g=c.getContext("2d"),cx=s/2,cy=s/2,i,a;
+    for(var layer=0;layer<3;layer++){
+      var n=5+layer*2, r=24-layer*6.5, pr=15-layer*3.4;
+      for(i=0;i<n;i++){
+        a=(i/n)*Math.PI*2+layer*.55;
+        g.save();g.translate(cx+Math.cos(a)*r*.55,cy+Math.sin(a)*r*.55);g.rotate(a);
+        var grad=g.createRadialGradient(0,0,1,0,0,pr);
+        grad.addColorStop(0,hi);grad.addColorStop(.55,petals);grad.addColorStop(1,core);
+        g.fillStyle=grad;g.beginPath();g.ellipse(pr*.35,0,pr,pr*.72,0,0,Math.PI*2);g.fill();g.restore();
+      }
+    }
+    var cg=g.createRadialGradient(cx-3,cy-3,1,cx,cy,11);
+    cg.addColorStop(0,hi);cg.addColorStop(.6,petals);cg.addColorStop(1,core);
+    g.fillStyle=cg;g.beginPath();g.arc(cx,cy,10.5,0,Math.PI*2);g.fill();
+    g.strokeStyle=core;g.lineWidth=2;g.beginPath();
+    for(a=0;a<Math.PI*4.4;a+=.18){var rr=1.4+a*1.55;var x=cx+Math.cos(a)*rr,y=cy+Math.sin(a)*rr;a===0?g.moveTo(x,y):g.lineTo(x,y);}
+    g.stroke();
+    return c;
+  }
+  var sprites=[
+    makeRose("#e11d48","#6d071f","#fda4af"),
+    makeRose("#f43f5e","#881337","#fecdd3"),
+    makeRose("#be123c","#4c0519","#fb7185"),
+    makeRose("#fb7185","#9f1239","#ffe4e6")
+  ];
+
+  /* ---------- shape samplers ---------- */
+  function stageBox(){
+    var mobile=W<760;
+    return {cx: W/2, cy: mobile? Math.max(215,H*0.42) : H*0.47,
+            w: mobile? W*0.94 : W*0.72, h: mobile? Math.min(H*0.40,340) : H*0.52};
+  }
+  function sampleText(lines){
+    var box=stageBox(),off=document.createElement("canvas");
+    off.width=Math.max(50,Math.floor(box.w));off.height=Math.max(50,Math.floor(box.h));
+    var g=off.getContext("2d");
+    var size=off.height/(lines.length*1.18);
+    g.font="700 "+size+"px Georgia, 'Playfair Display', serif";
+    var widest=0;lines.forEach(function(l){widest=Math.max(widest,g.measureText(l).width);});
+    if(widest>off.width*.96){size*= (off.width*.96)/widest;g.font="700 "+size+"px Georgia, 'Playfair Display', serif";}
+    g.fillStyle="#fff";g.textAlign="center";g.textBaseline="middle";
+    var lh=size*1.18, y0=off.height/2-lh*(lines.length-1)/2;
+    lines.forEach(function(l,i){g.fillText(l,off.width/2,y0+i*lh);});
+    var data=g.getImageData(0,0,off.width,off.height).data,pts=[],step=W<760?5:4;
+    for(var y=0;y<off.height;y+=step)for(var x=0;x<off.width;x+=step){
+      if(data[(y*off.width+x)*4+3]>140)pts.push({x:box.cx-off.width/2+x,y:box.cy-off.height/2+y});
+    }
+    return pts;
+  }
+  function sampleHeart(n){
+    var box=stageBox(),pts=[],s=Math.min(box.w,box.h)/34;
+    while(pts.length<n){
+      var t=Math.random()*Math.PI*2, k=Math.random()<0.45?1:Math.pow(Math.random(),0.5);
+      var x=16*Math.pow(Math.sin(t),3);
+      var y=13*Math.cos(t)-5*Math.cos(2*t)-2*Math.cos(3*t)-Math.cos(4*t);
+      pts.push({x:box.cx+x*s*k,y:box.cy-(y-2.2)*s*k});
+    }
+    return pts;
+  }
+  function sampleRose(n){
+    var box=stageBox(),pts=[],R=Math.min(box.w,box.h)*0.52;
+    for(var i=0;i<n;i++){
+      var f=i/n, a=f*Math.PI*2*9.5, rr=R*Math.sqrt(f);
+      /* five-lobed rose outline wobble */
+      rr*= 0.82+0.18*Math.cos(5*a/9.5);
+      pts.push({x:box.cx+Math.cos(a)*rr,y:box.cy+Math.sin(a)*rr*0.94});
+    }
+    return pts;
+  }
+
+  var scenes=[
+    {title:"I LOVE YOU",sub:"written with a thousand roses, just for you",make:function(n){return sampleText(W<760?["I LOVE","YOU"]:["I LOVE YOU"]);}},
+    {title:"MY HEART IS YOURS",sub:"every beat of it blooms for you, Aya",make:sampleHeart},
+    {title:"AYA",sub:"the most beautiful name my heart knows",make:function(n){return sampleText(["AYA"]);}},
+    {title:"KANBGHIK A AYA",sub:"one rose for every reason — and they never end 🌹",make:sampleRose}
+  ];
+
+  /* ---------- particles ---------- */
+  var COUNT=0,parts=[],petals=[];
+  function buildParticles(){
+    COUNT=Math.round(Math.min(1900,Math.max(1000,(W*H)/760)));
+    var base=W<760?5.5:7;
+    parts=[];
+    for(var i=0;i<COUNT;i++){
+      parts.push({x:Math.random()*W,y:Math.random()*H,tx:W/2,ty:H/2,
+        s:base+Math.random()*base*0.95,sp:sprites[i%sprites.length],
+        ph:Math.random()*Math.PI*2,tw:.6+Math.random()*1.4,rot:Math.random()*Math.PI*2,vr:(Math.random()-.5)*.01});
+    }
+    petals=[];
+    for(var j=0;j<42;j++)petals.push(newPetal(true));
+  }
+  function newPetal(anywhere){
+    return{x:Math.random()*W,y:anywhere?Math.random()*H:-30,s:6+Math.random()*11,
+      vy:.35+Math.random()*.8,sw:Math.random()*Math.PI*2,rot:Math.random()*Math.PI*2,
+      vr:(Math.random()-.5)*.03,sp:sprites[Math.floor(Math.random()*sprites.length)],a:.25+Math.random()*.5};
+  }
+  function assign(pts){
+    /* shuffle targets so roses swirl into place */
+    for(var i=pts.length-1;i>0;i--){var j=Math.floor(Math.random()*(i+1)),t=pts[i];pts[i]=pts[j];pts[j]=t;}
+    for(var k=0;k<parts.length;k++){
+      var p=pts[k%pts.length];
+      parts[k].tx=p.x+(Math.random()-.5)*5;
+      parts[k].ty=p.y+(Math.random()-.5)*5;
+    }
+  }
+
+  /* ---------- scene flow ---------- */
+  var scene=0,sceneStart=performance.now(),DUR=4600,auto=!reduced;
+  var cap=document.getElementById("caption"),capT=document.getElementById("capTitle"),capS=document.getElementById("capSub");
+  var bars=document.querySelectorAll(".progress i"),btns=document.querySelectorAll("[data-scene]");
+  function goTo(idx){
+    scene=((idx%scenes.length)+scenes.length)%scenes.length;
+    sceneStart=performance.now();
+    assign(scenes[scene].make(COUNT));
+    cap.classList.add("hide");
+    setTimeout(function(){capT.textContent=scenes[scene].title;capS.textContent=scenes[scene].sub;cap.classList.remove("hide");},260);
+    btns.forEach(function(b,i){b.classList.toggle("active",i===scene);});
+    bars.forEach(function(b,i){b.classList.toggle("done",i<scene);if(i!==scene)b.firstElementChild.style.width=i<scene?"100%":"0";});
+  }
+  btns.forEach(function(b){b.addEventListener("click",function(){goTo(+b.getAttribute("data-scene"));});});
+  document.getElementById("replayBtn").addEventListener("click",function(){
+    parts.forEach(function(p){p.x=Math.random()*W;p.y=-40-Math.random()*H*.4;});
+    goTo(0);
+  });
+
+  /* tap = burst of roses */
+  var bursts=[];
+  canvas.addEventListener("pointerdown",function(e){
+    for(var i=0;i<26;i++){
+      var a=Math.random()*Math.PI*2,v=1.4+Math.random()*3.4;
+      bursts.push({x:e.clientX,y:e.clientY,vx:Math.cos(a)*v,vy:Math.sin(a)*v-1.2,
+        s:12+Math.random()*20,life:1,rot:Math.random()*6.28,vr:(Math.random()-.5)*.2,
+        sp:sprites[Math.floor(Math.random()*sprites.length)]});
+    }
+  });
+
+  /* ---------- original soft music (WebAudio, starts on tap) ---------- */
+  var audio=null,musicOn=false,musicTimer=null;
+  var musicBtn=document.getElementById("musicBtn");
+  function note(freq,t,dur,vol){
+    var o=audio.createOscillator(),g=audio.createGain();
+    o.type="sine";o.frequency.value=freq;
+    g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(vol,t+.06);
+    g.gain.exponentialRampToValueAtTime(.0001,t+dur);
+    o.connect(g).connect(audio.destination);o.start(t);o.stop(t+dur+.1);
+    var o2=audio.createOscillator(),g2=audio.createGain();
+    o2.type="triangle";o2.frequency.value=freq*2;
+    g2.gain.setValueAtTime(0,t);g2.gain.linearRampToValueAtTime(vol*.22,t+.04);
+    g2.gain.exponentialRampToValueAtTime(.0001,t+dur*.7);
+    o2.connect(g2).connect(audio.destination);o2.start(t);o2.stop(t+dur);
+  }
+  function playPhrase(){
+    if(!musicOn)return;
+    var t=audio.currentTime+.05;
+    /* gentle original arpeggio in A minor */
+    var seq=[220,261.63,329.63,440,392,329.63,261.63,196,220,261.63,329.63,523.25,440,392,329.63,261.63];
+    seq.forEach(function(f,i){note(f,t+i*.42,1.7,.11);});
+    [110,87.31,98,110].forEach(function(f,i){note(f,t+i*1.68,3.4,.07);});
+    musicTimer=setTimeout(playPhrase,seq.length*420+500);
+  }
+  musicBtn.addEventListener("click",function(){
+    if(!audio)audio=new (window.AudioContext||window.webkitAudioContext)();
+    if(audio.state==="suspended")audio.resume();
+    musicOn=!musicOn;
+    musicBtn.classList.toggle("active",musicOn);
+    musicBtn.setAttribute("aria-pressed",musicOn?"true":"false");
+    musicBtn.textContent=musicOn?"♪ Playing":"♪ Music";
+    if(musicOn)playPhrase();else clearTimeout(musicTimer);
+  });
+
+  /* ---------- render loop ---------- */
+  function resize(){
+    DPR=Math.min(2,window.devicePixelRatio||1);
+    W=window.innerWidth;H=window.innerHeight;
+    canvas.width=W*DPR;canvas.height=H*DPR;ctx.setTransform(DPR,0,0,DPR,0,0);
+    buildParticles();goTo(scene);
+  }
+  var last=0;
+  function frame(now){
+    requestAnimationFrame(frame);
+    var dt=Math.min(50,now-last||16);last=now;
+    ctx.clearRect(0,0,W,H);
+
+    if(auto&&now-sceneStart>DUR)goTo(scene+1);
+    var prog=Math.min(1,(now-sceneStart)/DUR);
+    if(bars[scene])bars[scene].firstElementChild.style.width=(prog*100)+"%";
+
+    /* falling petals */
+    for(var i=0;i<petals.length;i++){
+      var pt=petals[i];
+      pt.y+=pt.vy*dt/16;pt.sw+=.012*dt/16;pt.x+=Math.sin(pt.sw)*.7;pt.rot+=pt.vr*dt/16;
+      if(pt.y>H+40)petals[i]=newPetal(false);
+      ctx.save();ctx.globalAlpha=pt.a;ctx.translate(pt.x,pt.y);ctx.rotate(pt.rot);
+      ctx.drawImage(pt.sp,-pt.s/2,-pt.s/2,pt.s,pt.s);ctx.restore();
+    }
+
+    /* rose particles morphing */
+    var ease=reduced?1:1-Math.pow(.90,dt/16);
+    for(var k=0;k<parts.length;k++){
+      var p=parts[k];
+      p.x+=(p.tx-p.x)*ease;p.y+=(p.ty-p.y)*ease;
+      p.rot+=p.vr*dt/16;
+      var breathe=1+Math.sin(now*.0016*p.tw+p.ph)*.14;
+      var s=p.s*breathe;
+      ctx.save();ctx.translate(p.x,p.y+Math.sin(now*.0011+p.ph)*2.2);ctx.rotate(p.rot);
+      ctx.drawImage(p.sp,-s/2,-s/2,s,s);ctx.restore();
+    }
+
+    /* tap bursts */
+    bursts=bursts.filter(function(b){return b.life>0;});
+    bursts.forEach(function(b){
+      b.x+=b.vx*dt/16;b.y+=b.vy*dt/16;b.vy+=.045*dt/16;b.vx*=.985;b.rot+=b.vr*dt/16;b.life-=.011*dt/16;
+      ctx.save();ctx.globalAlpha=Math.max(0,b.life);ctx.translate(b.x,b.y);ctx.rotate(b.rot);
+      ctx.drawImage(b.sp,-b.s/2,-b.s/2,b.s,b.s);ctx.restore();
+    });
+  }
+
+  var resizeT;
+  window.addEventListener("resize",function(){clearTimeout(resizeT);resizeT=setTimeout(resize,180);});
+  resize();
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
